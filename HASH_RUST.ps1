@@ -53,6 +53,7 @@ function Elenca-File([string]$dir, [string]$rel, $acc) {
             $ext = $e.Extension.ToLowerInvariant(); if ($e.Name -in @('.gitignore', '.gitattributes')) { $ext = $e.Name }
             if ($Estensioni -notcontains $ext) { continue }
             if ($e.Name -like 'MASTER_PLAN*.html') { continue }
+            if ($rel -eq '' -and $e.Name -eq 'README_APPUNTI_PERSONALI.md') { continue }   # personale: non e' su GitHub
             if ($rel -eq '95_HASH' -and $e.Name -match '^(HASH_RUST_|CONFRONTO_RUST_)') { continue }
             $acc.Add($r) | Out-Null
         }
