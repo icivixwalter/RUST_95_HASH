@@ -12,7 +12,7 @@
  Fine riga: CRLF e LF sono equivalenti (si calcola l'hash senza i CR), cosi' git con autocrlf non da' falsi allarmi.
  HEAD: per ogni repository con .git si registra il commit; 95_HASH non e' registrata (il suo commit contiene il manifest stesso).
  Verifica: IDENTICO solo se tutti i file hanno lo stesso hash e gli HEAD in comune sono uguali. Uscita: 0 identico/generato, 1 differenze, 2 errore.
- Non modifica nulla fuori da 95_HASH. Log: LOG\HASH\HASH_<azione>_<data_ora>_LOG.txt e riga in LOG\NAVIGATORE_LOG.txt.
+ Non modifica nulla fuori da 95_HASH. Log: LOG\HASH\HASH_<azione>_<data_ora>_LOG.txt e riga in LOG\NAVIGATORE_<LUOGO>_LOG.MD.
 #>
 param(
     [ValidateSet('Genera', 'Verifica')][string]$Azione = 'Genera',
@@ -29,7 +29,9 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Log($m) { $l = '[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $m; Write-Host $l; Add-Content -Path $Log -Value $l -Encoding UTF8 }
 function Chiudi($rc) {
     Log ('ESITO: ' + @('OK', 'DIFFERENZE', 'ERRORE')[$rc])
-    Add-Content -Path (Join-Path $Radice 'LOG\NAVIGATORE_LOG.txt') -Value ('{0} HASH_RUST azione={1} luogo={2} esito={3} log={4}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Azione, $Luogo, $rc, $Log) -Encoding UTF8
+    $nl = Join-Path $Radice 'BAT\LUOGO_LOG.ps1'   # registro del luogo (CASA, UFFICIO, ...); una copia vecchia senza lo script usa il nome di prima
+    $nav = if (Test-Path -LiteralPath $nl) { & $nl -Radice $Radice } else { Join-Path $Radice 'LOG\NAVIGATORE_LOG.txt' }
+    Add-Content -Path $nav -Value ('{0} HASH_RUST azione={1} luogo={2} esito={3} log={4}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Azione, $Luogo, $rc, $Log) -Encoding UTF8
     exit $rc
 }
 $Estensioni = @('.rs', '.toml', '.lock', '.md', '.ps1', '.bat', '.py', '.csv', '.sql', '.gitignore', '.gitattributes')
