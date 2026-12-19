@@ -7,7 +7,9 @@
         (confronta con 95_HASH\HASH_RUST_CASA.txt, il manifest dell'originale arrivato con il pull; altro file: -Originale <file>)
  Il manifest (95_HASH\HASH_RUST_<LUOGO>.txt) contiene: testata, [REPOSITORY] con HEAD di ogni repository, [FILE] con SHA-256 di ogni file di codice.
  Perimetro file: .rs .toml .lock .md .ps1 .bat .py .csv .sql .gitignore .gitattributes, in tutto l'albero, ESCLUSI: .git, 98_TARGET, target, LOG, 20_LOG,
-   SALVATAGGI, BACKUP_*, ACCESS, 95_HASH (i suoi file di uscita; gli script si, vedi sotto), i .mdb e i file generati (MASTER_PLAN*.html).
+   SALVATAGGI, BACKUP_*, ACCESS, 95_HASH (i suoi file di uscita; gli script si, vedi sotto), i .mdb e i file generati (MAPPA_*.html).
+   ESCLUSI anche i file IGNORATI DA GIT (decisione dell'utente, 2026-12-18): l'impronta contiene solo cio' che va su GitHub. Ogni file
+   si chiede (git check-ignore) alla repository piu' interna che lo contiene; i file gia' tracciati restano sempre. Senza git: nessun filtro.
    Gli script di 95_HASH (*.ps1) sono nel perimetro; i file HASH_RUST_*.txt e CONFRONTO_RUST_*.txt no (sono l'uscita: non possono contenere se stessi).
  Fine riga: CRLF e LF sono equivalenti (si calcola l'hash senza i CR), cosi' git con autocrlf non da' falsi allarmi.
  HEAD: per ogni repository con .git si registra il commit; 95_HASH non e' registrata (il suo commit contiene il manifest stesso).
@@ -54,7 +56,7 @@ function Elenca-File([string]$dir, [string]$rel, $acc) {
         } else {
             $ext = $e.Extension.ToLowerInvariant(); if ($e.Name -in @('.gitignore', '.gitattributes')) { $ext = $e.Name }
             if ($Estensioni -notcontains $ext) { continue }
-            if ($e.Name -like 'MASTER_PLAN*.html') { continue }
+            if ($e.Name -like 'MAPPA_*.html') { continue }
             if ($rel -eq '' -and $e.Name -eq 'README_APPUNTI_PERSONALI.md') { continue }   # personale: non e' su GitHub
             if ($rel -eq '95_HASH' -and $e.Name -match '^(HASH_RUST_|CONFRONTO_RUST_)') { continue }
             $acc.Add($r) | Out-Null
@@ -75,6 +77,32 @@ function Repository-Elenco {   # radice e ogni cartella con .git (macro, micro, 
     Cerca $Radice ''
     return $res
 }
+function Togli-Ignorati($elenco) {   # toglie dall'elenco i file che git ignora, ognuno chiesto alla repository piu' interna
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return }
+    $vecchio = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # lo stderr di git non e' un errore fatale
+    $encVecchio = [Console]::OutputEncoding; $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $OutputEncoding = $utf8NoBom; [Console]::OutputEncoding = $utf8NoBom   # percorsi con accenti verso e da git
+    # repository con .git, dalla piu' interna (percorso piu' lungo) alla radice
+    $repo = @(Repository-Elenco | Where-Object { Test-Path -LiteralPath (Join-Path $_.Dir '.git') } | Sort-Object { if ($_.Rel -eq '.') { 0 } else { $_.Rel.Length } } -Descending)
+    $gruppi = @{}
+    foreach ($f in $elenco) {
+        $r = $repo | Where-Object { $_.Rel -eq '.' -or $f.StartsWith($_.Rel + '\', [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+        if (-not $r) { continue }
+        if (-not $gruppi.ContainsKey($r.Dir)) { $gruppi[$r.Dir] = New-Object System.Collections.Generic.List[object] }
+        $dentro = if ($r.Rel -eq '.') { $f } else { $f.Substring($r.Rel.Length + 1) }
+        $gruppi[$r.Dir].Add(@{ File = $f; Git = ($dentro -replace '\\', '/') })
+    }
+    $ignorati = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($dir in $gruppi.Keys) {
+        $perGit = @{}; foreach ($x in $gruppi[$dir]) { $perGit[$x.Git] = $x.File }
+        # -z: percorsi separati da NUL (PowerShell 5.1 aggiungerebbe un CR a ogni riga e git cercherebbe 'file\r')
+        $ingresso = ([string]::Join([string][char]0, [string[]]@($perGit.Keys))) + [char]0
+        $uscita = ($ingresso | & git -c core.quotepath=false -C $dir check-ignore --stdin -z 2>$null) -join ''
+        foreach ($u in ($uscita -split [char]0)) { $k = $u.Trim(); if ($k -and $perGit.ContainsKey($k)) { [void]$ignorati.Add($perGit[$k]) } }
+    }
+    [Console]::OutputEncoding = $encVecchio; $ErrorActionPreference = $vecchio
+    foreach ($i in $ignorati) { [void]$elenco.Remove($i); Log "    fuori dall'impronta (ignorato da git): $i" }
+}
 function Leggi-Manifest([string]$p) {
     $m = @{ File = @{}; Head = @{}; Luogo = ''; Totale = '' }; $sez = ''
     foreach ($l in [IO.File]::ReadAllLines($p, $utf8)) {
@@ -92,7 +120,7 @@ try {
     if (-not (Test-Path -LiteralPath $HashDir)) { Log "ERRORE: cartella 95_HASH non trovata in $Radice"; Chiudi 2 }
     # ---- calcolo
     $elenco = New-Object System.Collections.Generic.List[string]
-    Elenca-File $Radice '' $elenco
+    Elenca-File $Radice '' $elenco; Togli-Ignorati $elenco
     $chiavi = [string[]]@($elenco); [Array]::Sort($chiavi, [StringComparer]::Ordinal)
     $mappa = @{}; foreach ($k in $chiavi) { $mappa[$k] = Hash-File (Join-Path $Radice $k) }
     $righeF = New-Object System.Collections.Generic.List[string]
