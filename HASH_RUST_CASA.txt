@@ -1,7 +1,7 @@
 # MANIFEST HASH RUST_PROJECT
 # luogo: CASA
 # pc: HPGIACOMO
-# data: 2026-12-27 15:08
+# data: 2026-12-27 15:17
 # file: 1329
 # totale: 7f04486b5686d59cf79bc0a8f624ecdd8ada63d4cbe0cf28d4812becfe79a9d8
 # formato: <sha256 senza CR>  <percorso relativo alla radice>; [REPOSITORY]: nome  HEAD=<commit> MODIFICHE=<n>
